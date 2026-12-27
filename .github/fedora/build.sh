@@ -12,11 +12,15 @@ mkdir -p sdk "$out"
 # reviewed OBS packages. Never enable that repository or execute RPM scripts.
 (
   cd sdk
-  while read -r _ rpm; do
-    curl -fsSL --retry 3 "https://download.opensuse.org/repositories/home:/AndnoVember:/Fedora/Fedora_44/x86_64/$rpm" -o "$rpm"
+  # OBS rebuilds can change the signed RPM header without changing any files.
+  # Verify the complete uncompressed payload before extracting anything.
+  while read -r _ payload; do
+    rpm=${payload%.cpio}
+    curl -fsSL --retry 3 "https://downloadcontent.opensuse.org/repositories/home:/AndnoVember:/Fedora/Fedora_44/x86_64/$rpm" -o "$rpm"
+    rpm2cpio "$rpm" > "$payload"
   done < "$recipe/rpms.sha256"
   sha256sum --check "$recipe/rpms.sha256"
-  for rpm in *.rpm; do rpm2cpio "$rpm" | cpio -idm --no-absolute-filenames; done
+  for payload in *.cpio; do cpio -idm --no-absolute-filenames < "$payload"; done
   cat > libappimageConfig.cmake <<'CMAKE'
 add_library(libappimage SHARED IMPORTED)
 set_target_properties(libappimage PROPERTIES
